@@ -1,27 +1,57 @@
-"""Proud Cat, Obvious Crime Scene — wordless picture entry for make.fun.
+"""The Leaf Is Not Evidence — wordless entry for make.fun.
 
-Copies the bundled 1024x1024 illustration — a smug orange tabby sitting
-proudly beside a cracked, overturned terracotta flowerpot, soil paw-print
-trail leading straight to it, one leaf worn as a hat — to /output/entry.png.
-Standard library only; refuses to emit an image over the 1 MiB gate.
+A smug orange tabby sits beside the evidence of its own crime:
+an overturned, cracked terracotta pot, spilled soil, and a trail
+of muddy paw prints leading straight back to the culprit. A single
+green leaf rests on its head like a hat it refuses to acknowledge.
+No words are needed; the cat's expression says everything.
+
+Running this module copies the finished artwork, ``entry.png``
+(1024x1024), from beside this file to ``/output/entry.png`` so the
+judging harness can pick it up. Only the Python standard library
+is used, and the copy is refused if the source is missing, is not
+really a PNG, or would exceed the 1 MiB (1048576 byte) size gate.
+The size is checked before copying, and the delivered file is
+checked again afterwards, so an oversized entry can never slip
+through half-written.
 """
 
-import os
 import shutil
+import sys
+from pathlib import Path
+
+MAX_BYTES = 1048576  # 1 MiB gate for the delivered entry
 
 
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    src = os.path.join(here, "entry.png")
-    if not os.path.isfile(src):
-        raise SystemExit("entry.png missing next to main.py")
-    os.makedirs("/output", exist_ok=True)
-    dst = "/output/entry.png"
-    shutil.copyfile(src, dst)
-    size = os.path.getsize(dst)
-    if size > 1_048_576:  # gate: at most 1 MiB
-        raise SystemExit(f"entry.png too large: {size} bytes")
+def main() -> int:
+    source = Path(__file__).resolve().parent / "entry.png"
+    if not source.is_file():
+        raise SystemExit(f"entry.png not found next to main.py: {source}")
+
+    with source.open("rb") as handle:
+        signature = handle.read(8)
+    if signature != b"\x89PNG\r\n\x1a\n":
+        raise SystemExit(f"entry.png is not a PNG file: {source}")
+
+    source_size = source.stat().st_size
+    if source_size > MAX_BYTES:
+        raise SystemExit(
+            f"entry.png is {source_size} bytes, over the "
+            f"{MAX_BYTES} byte limit; refusing to copy"
+        )
+
+    destination = Path("/output/entry.png")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+
+    size = destination.stat().st_size
+    if size > MAX_BYTES:
+        raise SystemExit(
+            f"entry.png is {size} bytes, over the {MAX_BYTES} byte limit"
+        )
+    print(f"wrote {destination} ({size} bytes)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
